@@ -1,0 +1,40 @@
+{
+  "commands": [
+    {
+      "type": "addVehicle",
+      "vehicleId": "vehicle1",
+      "startRoad": "SOUTH",
+      "endRoad": "NORTH"
+    },
+    {
+      "type": "addVehicle",
+      "vehicleId": "vehicle2",
+      "startRoad": "NORTH",
+      "endRoad": "SOUTH"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "addVehicle",
+      "vehicleId": "vehicle3",
+      "startRoad": "WEST",
+      "endRoad": "SOUTH"
+    },
+    {
+      "type": "addVehicle",
+      "vehicleId": "vehicle4",
+      "startRoad": "WEST",
+      "endRoad": "SOUTH"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    }
+  ]
+}
