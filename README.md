@@ -1,75 +1,47 @@
-# Symulacja Inteligentnych Świateł Drogowych
+# Symulacja inteligentnych świateł na skrzyżowaniu
 
-Projekt realizuje symulację inteligentnego skrzyżowania czterostronnego (NORTH, SOUTH, EAST, WEST). System automatycznie zarządza cyklami świateł, analizując natężenie ruchu na poszczególnych pasach, aby zminimalizować czas oczekiwania kierowców.
+Ten projekt to program, który steruje ruchem na skrzyżowaniu czterech dróg (Północ, Południe, Wschód, Zachód). Nie jest to zwykły automat, który zmienia światła co 30 sekund. System patrzy na to, ile aut stoi w kolejkach i tak ustawia fazy, żeby nikt nie stał na czerwonym bez sensu.
 
-## 🚀 Jak uruchomić program
+## Jak to działa w praktyce
 
-Program można uruchomić za pomocą jednej komendy z poziomu terminala, podając plik z komendami wejściowymi oraz nazwę pliku wynikowego.
+Skrzyżowanie obsługuje jazdę prosto, skręty w prawo i lewo. Żeby było bezpiecznie, ruch jest podzielony na 6 głównych faz. W danej chwili zielone mają tylko te auta, które ze sobą nie kolidują.
 
-```bash
-mvn spring-boot:run -Dspring-boot.run.arguments="input.json output.json"
-```
+Kolejność faz wygląda tak:
+1. Jazda prosto i w prawo dla dróg Północ i Południe.
+2. Lewoskręt z drogi Północnej.
+3. Lewoskręt z drogi Południowej.
+4. Jazda prosto i w prawo dla dróg Wschód i Zachód.
+5. Lewoskręt z drogi Wschodniej.
+6. Lewoskręt z drogi Zachodniej.
 
-*   `input.json` – plik zawierający listę komend (pojazdy i kroki symulacji).
-*   `output.json` – plik, w którym zostanie zapisany wynik symulacji.
+Po każdej fazie zielonej system zapala na chwilę żółte światło, a potem na jeden krok daje czerwone dla wszystkich (tzw. All-Red). To gwarantuje, że skrzyżowanie zdąży się opróżnić, zanim ruszą kolejne auta.
 
----
+## Dlaczego system jest inteligentny
 
-## 🚦 Logika działania systemu
+Program nie trzyma się sztywno czasu. Jeśli faza ma trwać 5 kroków, ale po 2 krokach wszystkie auta już przejechały, system widzi pustą drogę i od razu przełącza światło na żółte dla następnej kolejki. 
 
-### 1. Budowa skrzyżowania
-Skrzyżowanie składa się z 4 dróg dojazdowych. Każda droga posiada **3 niezależne pasy ruchu**:
-*   **Lewy:** dla skręcających w lewo.
-*   **Środkowy:** dla jadących prosto.
-*   **Prawy:** dla jadących prosto lub skręcających w prawo.
+Dodatkowo, jeśli na którymś wlocie zrobi się duży korek (powyżej 5 aut), system stara się skrócić obecną fazę, żeby szybciej rozładować ten zator.
 
-Dzięki temu w jednym kroku (na zielonym świetle) z jednej drogi mogą wyjechać nawet **3 pojazdy jednocześnie** (po jednym z każdego pasa).
+## Obsługa programu
 
-### 2. Cykle świateł (Fazy)
-System pracuje w cyklu 4-fazowym, co zapewnia bezpieczeństwo i brak kolizji:
-1.  **NS_GREEN:** Zielone dla Północy i Południa.
-2.  **NS_YELLOW:** Żółte dla Północy i Południa (przygotowanie do zmiany).
-3.  **EW_GREEN:** Zielone dla Wschodu i Zachodu.
-4.  **EW_YELLOW:** Żółte dla Wschodu i Zachodu.
+Symulacja przyjmuje instrukcje z pliku JSON. Można tam dodawać auta na konkretne drogi i wykonywać kroki (step). 
 
-### 3. Inteligentny Algorytm (Smart Switching)
-To "mózg" systemu. Zamiast sztywnego przełączania czasu, algorytm analizuje sytuację w każdym kroku:
-*   **Wykrywanie pustych dróg:** Jeśli na drodze z zielonym światłem nie ma już aut, a na innych drogach ktoś czeka – system natychmiast zmienia fazę na żółtą, by nie marnować czasu.
-*   **Obsługa korków:** Jeśli na czerwonym świetle utworzy się korek (powyżej 5 aut), a na drodze z zielonym ruchem jest małe natężenie, system wcześniej kończy fazę zieloną, by rozładować zator.
-*   **Dynamiczna faza:** System potrafi przeskoczyć fazę zieloną dla kierunku, na którym nikt nie stoi.
+### Przykład dodania auta:
+W JSON-ie podajesz, skąd auto wjeżdża i dokąd chce jechać. System sam przypisze je do odpowiedniego pasa (lewoskręt, prosto lub prawo).
 
----
+### Wyjście:
+Po każdym kroku program wyrzuca listę identyfikatorów aut, które w tym momencie opuściły skrzyżowanie.
 
-## 📋 Format danych JSON
+## Jak to uruchomić
 
-### Wejście (input.json)
-Program przyjmuje listę komend: `addVehicle` (dodanie auta) oraz `step` (wykonanie kroku czasu).
-```json
-{
-  "commands": [
-    { "type": "addVehicle", "vehicleId": "v1", "startRoad": "south", "endRoad": "north" },
-    { "type": "step" }
-  ]
-}
-```
+Projekt jest napisany w Javie z użyciem Mavena.
 
-### Wyjście (output.json)
-Zwraca listę identyfikatorów pojazdów, które opuściły skrzyżowanie w każdym kroku.
-```json
-{
-  "stepStatuses": [
-    { "leftVehicles": ["v1"] }
-  ]
-}
-```
+1. Budowanie projektu: mvn clean install
+2. Uruchomienie testów: mvn test
+3. Aplikacja posiada też API (Spring Boot), więc można ją uruchomić i wysyłać komendy przez narzędzia typu Postman lub curl pod adres localhost:8080/api/simulation/run.
 
----
-
-## 🛠 Technologie
-*   **Java 17+**
-*   **Spring Boot** (zarządzanie komponentami i obsługa JSON)
-*   **Jackson** (biblioteka do plików JSON)
-*   **JUnit 5** (testy automatyczne)
-
----
-*Autor: Bartek*
+## Struktura kodu
+* IntersectionService: tu siedzi cała logika faz i sprawdzanie, kto może jechać.
+* Road: zarządza drogą i dzieli auta na odpowiednie pasy.
+* Lane: zwykła kolejka aut na konkretnym pasie.
+* TrafficLight: proste stany świateł (RED, YELLOW, GREEN).

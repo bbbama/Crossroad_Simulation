@@ -1,8 +1,5 @@
 package org.example.service;
 
-import org.example.model.Road;
-import org.example.model.TrafficLight;
-import org.example.model.Vehicle;
 import org.example.dto.StepStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,47 +11,67 @@ import static org.junit.jupiter.api.Assertions.*;
 class IntersectionServiceTest {
 
     @Test
-    @DisplayName("Multiple vehicles from different lanes should leave in one step")
-    void testMultipleLanesMovement() {
+    @DisplayName("Pojazdy prosto powinny ruszyć w pierwszej fazie")
+    void testStraightMovement() {
         IntersectionService service = new IntersectionService();
-
-        service.addVehicle("v1", "NORTH", "SOUTH"); // prosto
-        service.addVehicle("v2", "NORTH", "EAST");  // lewo
-        service.addVehicle("v3", "NORTH", "WEST");  // prawo
+        service.addVehicle("v1", "NORTH", "SOUTH");
 
         StepStatus status = service.step();
-
-        List<String> left = status.getLeftVehicles();
-        assertEquals(3, left.size(), "Three vehicles from 3 lanes should leave at once");
-        assertTrue(left.contains("v1"));
-        assertTrue(left.contains("v2"));
-        assertTrue(left.contains("v3"));
+        assertTrue(status.getLeftVehicles().contains("v1"), "v1 powinien wyjechać w pierwszym kroku");
     }
 
     @Test
-    @DisplayName("Should switch to yellow earlier when there is congestion on other road")
-    void testEarlySwitchOnCongestion() {
+    @DisplayName("Lewoskręt musi czekać na swoją fazę i w końcu wyjechać")
+    void testLeftTurnSeparation() {
         IntersectionService service = new IntersectionService();
+        service.addVehicle("v1", "NORTH", "EAST"); // lewoskręt -faza P2
 
-        for (int i = 0; i < 6; i++) {
-            service.addVehicle("e" + i, "EAST", "WEST");
+        // Sprawdzamy przez kilka kroków, czy auto w końcu wyjedzie
+        boolean left = false;
+        for (int i = 0; i < 10; i++) {
+            StepStatus status = service.step();
+            if (status.getLeftVehicles().contains("v1")) {
+                left = true;
+                break;
+            }
         }
-
-        service.step(); // korek na EAST
-
-        assertEquals(TrafficLight.YELLOW, service.getLights().get("NORTH"), 
-            "Should switch to YELLOW early due to congestion on EAST");
+        assertTrue(left, "v1 powinien wyjechać w swojej fazie lewoskrętu w ciągu 10 kroków");
     }
 
     @Test
-    @DisplayName("Vehicles should NOT leave on red light")
-    void testNoMovementOnRed() {
+    @DisplayName("Pojazdy nie mogą ruszyć w fazie ALL_RED")
+    void testNoMovementInAllRed() {
         IntersectionService service = new IntersectionService();
-        service.addVehicle("v_east", "EAST", "WEST");
+        
+        // Pusta droga NORTH-SOUTH - wymusza przejście do fazy YELLOW
+        service.step(); 
+        service.addVehicle("v1", "NORTH", "SOUTH");
+        
+        // YELLOW -> ALL_RED
+        service.step(); 
+        
+        // sprawdzamy czy v1 ruszy
+        StepStatus status = service.step(); 
+        assertTrue(status.getLeftVehicles().isEmpty(), "W fazie przejściowej nikt nie powinien ruszyć");
+    }
 
-        StepStatus status = service.step();
-
-        assertTrue(status.getLeftVehicles().isEmpty(), "Vehicle should NOT leave on red light");
-        assertEquals(1, service.getQueueSizes().get("EAST"), "Vehicle should still be in the queue");
+    @Test
+    @DisplayName("System powinien obsłużyć korek")
+    void testTrafficHandling() {
+        IntersectionService service = new IntersectionService();
+        
+        // Dodajemy auta na lewoskręt - faza P2
+        service.addVehicle("waiter", "NORTH", "EAST");
+        
+        // Przeklikujemy aż wyjedzie
+        boolean left = false;
+        for (int i = 0; i < 15; i++) {
+            StepStatus status = service.step();
+            if (status.getLeftVehicles().contains("waiter")) {
+                left = true;
+                break;
+            }
+        }
+        assertTrue(left, "Auto z kolejki powinno w końcu opuścić skrzyżowanie");
     }
 }

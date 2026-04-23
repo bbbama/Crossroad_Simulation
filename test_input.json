@@ -1,0 +1,31 @@
+{
+  "commands": [
+    {
+      "type": "addVehicle",
+      "vehicleId": "v_ns_straight",
+      "startRoad": "NORTH",
+      "endRoad": "SOUTH"
+    },
+    {
+      "type": "addVehicle",
+      "vehicleId": "v_n_left",
+      "startRoad": "NORTH",
+      "endRoad": "EAST"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    },
+    {
+      "type": "step"
+    }
+  ]
+}

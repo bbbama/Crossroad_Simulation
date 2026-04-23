@@ -1,0 +1,13 @@
+{
+  "stepStatuses" : [ {
+    "leftVehicles" : [ "v_ns_straight" ]
+  }, {
+    "leftVehicles" : [ "v_n_left" ]
+  }, {
+    "leftVehicles" : [ ]
+  }, {
+    "leftVehicles" : [ ]
+  }, {
+    "leftVehicles" : [ ]
+  } ]
+}
