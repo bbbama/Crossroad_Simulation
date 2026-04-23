@@ -7,36 +7,48 @@ import java.util.*;
 
 @Service
 public class IntersectionService {
-    private final Map<String, Road> roads = new HashMap<>();
+    private final Map<RoadName, Road> roads = new HashMap<>();
 
     private enum Phase {
-        P1_NS_STRAIGHT, P2_N_LEFT, P3_S_LEFT, P4_EW_STRAIGHT, P5_E_LEFT, P6_W_LEFT, YELLOW, ALL_RED
+        P1_NS_STRAIGHT, P2_N_LEFT_WE_RIGHT, P3_S_LEFT_WE_RIGHT, P4_EW_STRAIGHT, P5_E_LEFT_NS_RIGHT, P6_W_LEFT_NS_RIGHT, YELLOW, ALL_RED
     }
 
     private Phase currentPhase = Phase.P1_NS_STRAIGHT;
-    private Phase nextPhase = Phase.P2_N_LEFT;
-    private int timer = 5; // czas zielonego
+    private Phase nextPhase = Phase.P2_N_LEFT_WE_RIGHT;
+    private int timer = 5;
 
     public IntersectionService() {
-        roads.put("NORTH", new Road("NORTH"));
-        roads.put("SOUTH", new Road("SOUTH"));
-        roads.put("EAST", new Road("EAST"));
-        roads.put("WEST", new Road("WEST"));
+        for (RoadName name : RoadName.values()) {
+            roads.put(name, new Road(name));
+        }
         updateLights();
     }
 
     public StepStatus step() {
-        // koniec czasu lub inteligentne skrócenie
+        // Planowanie fazy - na początku kroku ustalamy stan świateł
         if (timer <= 0 || shouldSwitchEarly()) {
             planNextPhase();
         }
 
-        // Ruch pojazdów
+        // Ruch pojazdów zgodnie z ustalonymi światłami
         List<String> leftVehicles = new ArrayList<>();
         for (Road road : roads.values()) {
             for (Lane lane : road.getLanes()) {
-                if (isLaneMoving(road.getName(), lane.getLaneType())) {
-                    if (lane.hasVehicle()) {
+                TrafficLight currentLight = lane.getLight();
+
+                if (lane.hasVehicle()) {
+                    Vehicle v = lane.peekVehicle();
+                    boolean canGo = false;
+
+                    if (currentLight == TrafficLight.GREEN) {
+                        canGo = true;
+                    } else if (currentLight == TrafficLight.GREEN_ARROW) {
+                        if (isVehicleTurningRight(v)) {
+                            canGo = true;
+                        }
+                    }
+
+                    if (canGo) {
                         leftVehicles.add(lane.removeVehicle().vehicleId());
                     }
                 }
@@ -47,39 +59,53 @@ public class IntersectionService {
         return new StepStatus(leftVehicles);
     }
 
-    // INTELIGENTNE SKRACANIE OBECNEJ FAZY
     private boolean shouldSwitchEarly() {
-        // skracamy tylko zielone fazy
-        if (currentPhase == Phase.YELLOW || currentPhase == Phase.ALL_RED) return false;
+        if (currentPhase == Phase.YELLOW || currentPhase == Phase.ALL_RED) {
+            return false;
+        }
 
-        boolean activeLanesEmpty = true;
+        boolean activeLanesMoving = false;
         boolean someoneWaitingElsewhere = false;
         boolean hugeTrafficElsewhere = false;
 
         for (Road road : roads.values()) {
             for (Lane lane : road.getLanes()) {
-                boolean movingNow = isLaneMoving(road.getName(), lane.getLaneType());
-                
-                if (movingNow && lane.hasVehicle()) activeLanesEmpty = false;
-                
-                if (!movingNow && lane.hasVehicle()) {
+                TrafficLight light = lane.getLight();
+                boolean canMoveNow = false;
+
+                if (lane.hasVehicle()) {
+                    Vehicle firstVehicle = lane.peekVehicle();
+                    if (light == TrafficLight.GREEN) {
+                        canMoveNow = true;
+                    } else if (light == TrafficLight.GREEN_ARROW) {
+                        if (isVehicleTurningRight(firstVehicle)) {
+                            canMoveNow = true;
+                        }
+                    }
+                }
+
+                if (canMoveNow) {
+                    activeLanesMoving = true;
+                } else if (lane.hasVehicle()) {
                     someoneWaitingElsewhere = true;
-                    // Jeśli ktoś czeka w korku (5+ aut), ustawiamy flagę zmiany
-                    if (lane.size() >= 5) hugeTrafficElsewhere = true;
+                    if (lane.size() >= 5) {
+                        hugeTrafficElsewhere = true;
+                    }
                 }
             }
         }
 
-        // Obecna droga jest pusta a ktoś inny czeka
-        if (activeLanesEmpty && someoneWaitingElsewhere) return true;
+        if (!activeLanesMoving && someoneWaitingElsewhere) {
+            return true;
+        }
         
-        //Gdzieś indziej jest wielki korek ale dajemy min. 2 kroki na obecnej fazie
-        if (hugeTrafficElsewhere && timer < 3) return true;
+        if (hugeTrafficElsewhere && timer < 3) {
+            return true;
+        }
 
         return false;
     }
 
-    //POMIJANIE PUSTYCH FAZ PRZY ZMIANIE
     private void planNextPhase() {
         if (currentPhase == Phase.YELLOW) {
             currentPhase = Phase.ALL_RED;
@@ -88,10 +114,7 @@ public class IntersectionService {
             currentPhase = nextPhase;
             timer = 5;
         } else {
-            // Szukamy fazy która przepusci auta na innej drodze/pasie
             Phase bestNext = findNextPhaseWithVehicles();
-
-            // Jeśli tylko na obecnej drodze są auta, nie ziemiamy świateł
             if (bestNext == currentPhase) {
                 timer = 5; 
             } else {
@@ -106,82 +129,154 @@ public class IntersectionService {
     private Phase findNextPhaseWithVehicles() {
         Phase candidate = getFollowingPhase(currentPhase);
         for (int i = 0; i < 6; i++) {
-            if (hasVehiclesForPhase(candidate)) return candidate;
+            if (hasVehiclesForPhase(candidate)) {
+                return candidate;
+            }
             candidate = getFollowingPhase(candidate);
         }
-        return Phase.P1_NS_STRAIGHT; //domyślnie wróć do P1
+        return Phase.P1_NS_STRAIGHT;
     }
 
     private boolean hasVehiclesForPhase(Phase p) {
         for (Road road : roads.values()) {
             for (Lane lane : road.getLanes()) {
-                if (isLaneMovingInPhase(road.getName(), lane.getLaneType(), p)) {
-                    if (lane.hasVehicle()) return true;
+                if (!lane.hasVehicle()) {
+                    continue;
+                }
+
+                TrafficLight light = getLightForPhase(road.getName(), lane.getLaneType(), p);
+                Vehicle firstVehicle = lane.peekVehicle();
+
+                if (light == TrafficLight.GREEN) {
+                    return true;
+                }
+                if (light == TrafficLight.GREEN_ARROW && isVehicleTurningRight(firstVehicle)) {
+                    return true;
                 }
             }
         }
         return false;
     }
 
-    // system sprawdzający kto jedzie w danej fazie
-    private boolean isLaneMovingInPhase(String roadName, LaneType type, Phase p) {
-        if (p == Phase.P1_NS_STRAIGHT) return (roadName.equals("NORTH") || roadName.equals("SOUTH")) && (type == LaneType.STRAIGHT || type == LaneType.STRAIGHT_RIGHT);
-        if (p == Phase.P2_N_LEFT) return roadName.equals("NORTH") && type == LaneType.LEFT;
-        if (p == Phase.P3_S_LEFT) return roadName.equals("SOUTH") && type == LaneType.LEFT;
-        if (p == Phase.P4_EW_STRAIGHT) return (roadName.equals("EAST") || roadName.equals("WEST")) && (type == LaneType.STRAIGHT || type == LaneType.STRAIGHT_RIGHT);
-        if (p == Phase.P5_E_LEFT) return roadName.equals("EAST") && type == LaneType.LEFT;
-        if (p == Phase.P6_W_LEFT) return roadName.equals("WEST") && type == LaneType.LEFT;
-        return false;
-    }
-
-    private boolean isLaneMoving(String roadName, LaneType type) {
-        if (currentPhase == Phase.ALL_RED) return false;
-        if (currentPhase == Phase.YELLOW) return isLaneMovingInPhase(roadName, type, nextPhase);
-        return isLaneMovingInPhase(roadName, type, currentPhase);
-    }
-
-    private Phase getFollowingPhase(Phase p) {
-        switch (p) {
-            case P1_NS_STRAIGHT: return Phase.P2_N_LEFT;
-            case P2_N_LEFT:      return Phase.P3_S_LEFT;
-            case P3_S_LEFT:      return Phase.P4_EW_STRAIGHT;
-            case P4_EW_STRAIGHT: return Phase.P5_E_LEFT;
-            case P5_E_LEFT:      return Phase.P6_W_LEFT;
-            case P6_W_LEFT:      return Phase.P1_NS_STRAIGHT;
-            default:             return Phase.P1_NS_STRAIGHT;
-        }
+    private TrafficLight getLightForPhase(RoadName roadName, LaneType type, Phase p) {
+        return switch (p) {
+            case P1_NS_STRAIGHT -> {
+                if ((roadName == RoadName.NORTH || roadName == RoadName.SOUTH) && (type == LaneType.STRAIGHT || type == LaneType.STRAIGHT_RIGHT)) {
+                    yield TrafficLight.GREEN;
+                }
+                yield TrafficLight.RED;
+            }
+            case P2_N_LEFT_WE_RIGHT -> {
+                if (roadName == RoadName.NORTH && type == LaneType.LEFT) {
+                    yield TrafficLight.GREEN;
+                }
+                if ((roadName == RoadName.WEST || roadName == RoadName.EAST) && type == LaneType.STRAIGHT_RIGHT) {
+                    yield TrafficLight.GREEN_ARROW;
+                }
+                yield TrafficLight.RED;
+            }
+            case P3_S_LEFT_WE_RIGHT -> {
+                if (roadName == RoadName.SOUTH && type == LaneType.LEFT) {
+                    yield TrafficLight.GREEN;
+                }
+                if ((roadName == RoadName.WEST || roadName == RoadName.EAST) && type == LaneType.STRAIGHT_RIGHT) {
+                    yield TrafficLight.GREEN_ARROW;
+                }
+                yield TrafficLight.RED;
+            }
+            case P4_EW_STRAIGHT -> {
+                if ((roadName == RoadName.EAST || roadName == RoadName.WEST) && (type == LaneType.STRAIGHT || type == LaneType.STRAIGHT_RIGHT)) {
+                    yield TrafficLight.GREEN;
+                }
+                yield TrafficLight.RED;
+            }
+            case P5_E_LEFT_NS_RIGHT -> {
+                if (roadName == RoadName.EAST && type == LaneType.LEFT) {
+                    yield TrafficLight.GREEN;
+                }
+                if ((roadName == RoadName.NORTH || roadName == RoadName.SOUTH) && type == LaneType.STRAIGHT_RIGHT) {
+                    yield TrafficLight.GREEN_ARROW;
+                }
+                yield TrafficLight.RED;
+            }
+            case P6_W_LEFT_NS_RIGHT -> {
+                if (roadName == RoadName.WEST && type == LaneType.LEFT) {
+                    yield TrafficLight.GREEN;
+                }
+                if ((roadName == RoadName.NORTH || roadName == RoadName.SOUTH) && type == LaneType.STRAIGHT_RIGHT) {
+                    yield TrafficLight.GREEN_ARROW;
+                }
+                yield TrafficLight.RED;
+            }
+            default -> TrafficLight.RED;
+        };
     }
 
     private void updateLights() {
         for (Road road : roads.values()) {
             for (Lane lane : road.getLanes()) {
-                if (isLaneMoving(road.getName(), lane.getLaneType())) {
-                    if (currentPhase == Phase.YELLOW) lane.setLight(TrafficLight.YELLOW);
-                    else lane.setLight(TrafficLight.GREEN);
-                } else {
+                TrafficLight light = getLightForPhase(road.getName(), lane.getLaneType(), currentPhase);
+
+                if (currentPhase == Phase.YELLOW) {
+                    TrafficLight nextLight = getLightForPhase(road.getName(), lane.getLaneType(), nextPhase);
+                    if (nextLight != TrafficLight.RED) {
+                        lane.setLight(TrafficLight.YELLOW);
+                    } else {
+                        lane.setLight(TrafficLight.RED);
+                    }
+                } else if (currentPhase == Phase.ALL_RED) {
                     lane.setLight(TrafficLight.RED);
+                } else {
+                    lane.setLight(light);
                 }
             }
         }
     }
 
+    private boolean isVehicleTurningRight(Vehicle vehicle) {
+        int start = RoadName.valueOf(vehicle.startRoad().toUpperCase()).ordinal();
+        int end = RoadName.valueOf(vehicle.endRoad().toUpperCase()).ordinal();
+        int turn = (end - start + 4) % 4;
+        return turn == 3;
+    }
+
+    private Phase getFollowingPhase(Phase p) {
+        return switch (p) {
+            case P1_NS_STRAIGHT -> Phase.P2_N_LEFT_WE_RIGHT;
+            case P2_N_LEFT_WE_RIGHT -> Phase.P3_S_LEFT_WE_RIGHT;
+            case P3_S_LEFT_WE_RIGHT -> Phase.P4_EW_STRAIGHT;
+            case P4_EW_STRAIGHT -> Phase.P5_E_LEFT_NS_RIGHT;
+            case P5_E_LEFT_NS_RIGHT -> Phase.P6_W_LEFT_NS_RIGHT;
+            case P6_W_LEFT_NS_RIGHT -> Phase.P1_NS_STRAIGHT;
+            default -> Phase.P1_NS_STRAIGHT;
+        };
+    }
+
     public void addVehicle(String id, String start, String end) {
-        Road r = roads.get(start.toUpperCase());
-        if (r != null) r.addVehicle(new Vehicle(id, start.toUpperCase(), end.toUpperCase()));
+        RoadName name = RoadName.valueOf(start.toUpperCase());
+        Road r = roads.get(name);
+        if (r != null) {
+            r.addVehicle(new Vehicle(id, start.toUpperCase(), end.toUpperCase()));
+        }
     }
 
     public SimulationResult runSimulation(List<Command> cmds) {
         List<StepStatus> results = new ArrayList<>();
         for (Command c : cmds) {
-            if (c.getType().equals("addVehicle")) addVehicle(c.getVehicleId(), c.getStartRoad(), c.getEndRoad());
-            else if (c.getType().equals("step")) results.add(step());
+            if (c.getType().equals("addVehicle")) {
+                addVehicle(c.getVehicleId(), c.getStartRoad(), c.getEndRoad());
+            } else if (c.getType().equals("step")) {
+                results.add(step());
+            }
         }
         return new SimulationResult(results);
     }
 
     public Map<String, Integer> getQueueSizes() {
         Map<String, Integer> m = new HashMap<>();
-        for (Road r : roads.values()) m.put(r.getName(), r.getQueueSize());
+        for (Road r : roads.values()) {
+            m.put(r.getName().name(), r.getQueueSize());
+        }
         return m;
     }
 }

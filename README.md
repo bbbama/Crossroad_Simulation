@@ -1,47 +1,64 @@
-# Symulacja inteligentnych świateł na skrzyżowaniu
+# Symulacja inteligentnych świateł drogowych
 
-Ten projekt to program, który steruje ruchem na skrzyżowaniu czterech dróg (Północ, Południe, Wschód, Zachód). Nie jest to zwykły automat, który zmienia światła co 30 sekund. System patrzy na to, ile aut stoi w kolejkach i tak ustawia fazy, żeby nikt nie stał na czerwonym bez sensu.
+Program to symulator skrzyżowania czterech dróg (północ, południe, wschód, zachód). System sam decyduje, jak długo ma się świecić zielone światło, żeby nikt nie stał niepotrzebnie na pustej drodze.
 
-## Jak to działa w praktyce
+## Co zostało zrobione
 
-Skrzyżowanie obsługuje jazdę prosto, skręty w prawo i lewo. Żeby było bezpiecznie, ruch jest podzielony na 6 głównych faz. W danej chwili zielone mają tylko te auta, które ze sobą nie kolidują.
+W programie zaimplementowałem:
+- Pełne skrzyżowanie z czterema drogami i wieloma pasami ruchu.
+- Inteligentny algorytm, który nie marnuje czasu na puste drogi i sam zmienia światła tam, gdzie stoi najwięcej aut.
+- Zielone strzałki do skrętu w prawo, które działają zgodnie z przepisami.
+- System wyboru pasa, który rozkłada auta jadące prosto na dwa różne pasy, żeby kolejka była mniejsza.
+- Obsługę plików JSON do masowego dodawania aut i wykonywania kroków symulacji.
+- Serwer HTTP, dzięki któremu można sterować symulacją na żywo.
 
-Kolejność faz wygląda tak:
-1. Jazda prosto i w prawo dla dróg Północ i Południe.
-2. Lewoskręt z drogi Północnej.
-3. Lewoskręt z drogi Południowej.
-4. Jazda prosto i w prawo dla dróg Wschód i Zachód.
-5. Lewoskręt z drogi Wschodniej.
-6. Lewoskręt z drogi Zachodniej.
+## Jak działa algorytm
 
-Po każdej fazie zielonej system zapala na chwilę żółte światło, a potem na jeden krok daje czerwone dla wszystkich (tzw. All-Red). To gwarantuje, że skrzyżowanie zdąży się opróżnić, zanim ruszą kolejne auta.
+System działa w turach (krokach). W każdym kroku sprawdza, ile aut stoi na pasach i jakie mają światło.
 
-## Dlaczego system jest inteligentny
+Inteligentne sterowanie polega na dwóch rzeczach:
+1. Pomijanie pustych faz: Jeśli na drogach, które mają mieć zielone, nikt nie stoi, system od razu przełącza się na kolejną fazę.
+2. Skracanie czasu: Jeśli auta na zielonym już przejechały, a na innych drogach ktoś czeka (lub zrobił się tam duży korek), system szybciej zmienia światło na żółte.
 
-Program nie trzyma się sztywno czasu. Jeśli faza ma trwać 5 kroków, ale po 2 krokach wszystkie auta już przejechały, system widzi pustą drogę i od razu przełącza światło na żółte dla następnej kolejki. 
+Wprowadzone fazy ruchu:
+- P1 i P4: Jazda prosto dla głównych kierunków (Północ-Południe oraz Wschód-Zachód).
+- P2, P3, P5, P6: Lewoskręty dla każdego kierunku.
+- Zielone strzałki: Pozwalają skręcać w prawo w trakcie trwania lewoskrętów na innych drogach. Jeśli jednak auto na pasie ze strzałką chce jechać prosto, to zgodnie z przepisami stoi i blokuje przejazd innym.
 
-Dodatkowo, jeśli na którymś wlocie zrobi się duży korek (powyżej 5 aut), system stara się skrócić obecną fazę, żeby szybciej rozładować ten zator.
+## Testy
 
-## Obsługa programu
+Program posiada zestaw automatycznych testów. Sprawdzają one, czy:
+- Auta trafiają na właściwe pasy zależnie od tego, gdzie chcą jechać.
+- Światła zmieniają się w bezpiecznej kolejności i nie ma kolizji.
+- Zielona strzałka poprawnie przepuszcza skręcających, ale zatrzymuje tych jadących prosto.
+- Algorytm dobrze reaguje na puste drogi i korki.
 
-Symulacja przyjmuje instrukcje z pliku JSON. Można tam dodawać auta na konkretne drogi i wykonywać kroki (step). 
+Aby uruchomić testy, wpisz w terminalu: mvn test.
 
-### Przykład dodania auta:
-W JSON-ie podajesz, skąd auto wjeżdża i dokąd chce jechać. System sam przypisze je do odpowiedniego pasa (lewoskręt, prosto lub prawo).
+## Wymagania i uruchomienie
 
-### Wyjście:
-Po każdym kroku program wyrzuca listę identyfikatorów aut, które w tym momencie opuściły skrzyżowanie.
+Do działania potrzebujesz Javy w wersji 17 oraz Mavena.
 
-## Jak to uruchomić
+1. Budowanie programu:
+Wpisz w terminalu: mvn clean package
 
-Projekt jest napisany w Javie z użyciem Mavena.
+2. Uruchomienie z plikami JSON:
+java -jar target/app.jar input.json output.json
 
-1. Budowanie projektu: mvn clean install
-2. Uruchomienie testów: mvn test
-3. Aplikacja posiada też API (Spring Boot), więc można ją uruchomić i wysyłać komendy przez narzędzia typu Postman lub curl pod adres localhost:8080/api/simulation/run.
+Program przeczyta listę komend z pierwszego pliku i zapisze wyniki do drugiego.
 
-## Struktura kodu
-* IntersectionService: tu siedzi cała logika faz i sprawdzanie, kto może jechać.
-* Road: zarządza drogą i dzieli auta na odpowiednie pasy.
-* Lane: zwykła kolejka aut na konkretnym pasie.
-* TrafficLight: proste stany świateł (RED, YELLOW, GREEN).
+## Obsługa przez HTTP
+
+Aplikacja po uruchomieniu działa też jako serwer. Możesz wysyłać do niej komendy za pomocą narzędzia curl.
+
+Przykład dodania samochodu:
+curl -X POST http://localhost:8080/api/simulation/vehicle -H "Content-Type: application/json" -d "{\"vehicleId\": \"car1\", \"startRoad\": \"NORTH\", \"endRoad\": \"SOUTH\"}"
+
+Przykład wykonania kroku symulacji:
+curl -X POST http://localhost:8080/api/simulation/step
+
+Przykład wysłania całej listy komend naraz:
+curl -X POST http://localhost:8080/api/simulation/run -H "Content-Type: application/json" -d "{\"commands\": [{\"type\": \"addVehicle\", \"vehicleId\": \"v1\", \"startRoad\": \"NORTH\", \"endRoad\": \"SOUTH\"}, {\"type\": \"step\"}]}"
+
+Przykład sprawdzenia stanu kolejek:
+curl -X GET http://localhost:8080/api/simulation/status

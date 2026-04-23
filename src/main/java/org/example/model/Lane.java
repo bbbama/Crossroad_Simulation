@@ -16,11 +16,10 @@ public class Lane {
 
     public void addVehicle(Vehicle vehicle){laneQueue.add(vehicle);}
     public Vehicle removeVehicle(){return laneQueue.poll();}
-    public  boolean hasVehicle(){return !laneQueue.isEmpty();}
+    public Vehicle peekVehicle(){return laneQueue.peek();}
+    public boolean hasVehicle(){return !laneQueue.isEmpty();}
     public int size(){return laneQueue.size();}
     public LaneType getLaneType(){return this.type;}
     public void setLight(TrafficLight l){this.light=l;}
+    public TrafficLight getLight(){return this.light;}
 }
-
-
-

@@ -1,18 +1,18 @@
 package org.example.model;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 
 public class Road {
-    private final String name;
-    private final List<Lane> lanes = new ArrayList<>();
-    private TrafficLight currentLight = TrafficLight.RED;
+    private final RoadName name;
+    private final Map<LaneType, Lane> lanes = new HashMap<>();
 
-    public Road(String name) {
+    public Road(RoadName name) {
         this.name = name;
-        lanes.add(new Lane(LaneType.LEFT, TrafficLight.RED));
-        lanes.add(new Lane(LaneType.STRAIGHT, TrafficLight.RED));
-        lanes.add(new Lane(LaneType.STRAIGHT_RIGHT, TrafficLight.RED));
+        lanes.put(LaneType.LEFT, new Lane(LaneType.LEFT, TrafficLight.RED));
+        lanes.put(LaneType.STRAIGHT, new Lane(LaneType.STRAIGHT, TrafficLight.RED));
+        lanes.put(LaneType.STRAIGHT_RIGHT, new Lane(LaneType.STRAIGHT_RIGHT, TrafficLight.RED));
     }
 
     public void addVehicle(Vehicle vehicle) {
@@ -24,37 +24,44 @@ public class Road {
         int e = getVal(v.endRoad());
         int turn = (e - s + 4) % 4;
 
-        if (turn == 1) return lanes.get(0); // Lewo
-        if (turn == 3) return lanes.get(2); // Prawo
-        return bestStraight(); // Prosto
-    }
-
-    private Lane bestStraight() {
-        if (lanes.get(2).size() < lanes.get(1).size()) return lanes.get(2);
-        return lanes.get(1);
+        if (turn == 1) {
+            return lanes.get(LaneType.LEFT);
+        }
+        if (turn == 3) {
+            return lanes.get(LaneType.STRAIGHT_RIGHT);
+        }
+        
+        // Dla jazdy prosto wybieramy mniej zatłoczony pas
+        Lane straight = lanes.get(LaneType.STRAIGHT);
+        Lane straightRight = lanes.get(LaneType.STRAIGHT_RIGHT);
+        
+        if (straightRight.size() < straight.size()) {
+            return straightRight;
+        }
+        return straight;
     }
 
     private int getVal(String d) {
-        if (d.equals("NORTH")) return 0;
-        if (d.equals("EAST")) return 1;
-        if (d.equals("SOUTH")) return 2;
-        if (d.equals("WEST")) return 3;
-        return 0;
+        return RoadName.valueOf(d.toUpperCase()).ordinal();
     }
 
-    public List<Lane> getLanes() { return lanes; }
-
-    public void setLight(TrafficLight light) {
-        this.currentLight = light;
-        for (Lane l : lanes) l.setLight(light);
+    public Collection<Lane> getLanes() {
+        return lanes.values();
+    }
+    
+    public Lane getLane(LaneType type) {
+        return lanes.get(type);
     }
 
-    public TrafficLight getLight() { return currentLight; }
-    public String getName() { return name; }
+    public RoadName getName() {
+        return name;
+    }
 
     public int getQueueSize() {
         int total = 0;
-        for (Lane l : lanes) total += l.size();
+        for (Lane l : lanes.values()) {
+            total += l.size();
+        }
         return total;
     }
 }
